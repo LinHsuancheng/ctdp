@@ -54,12 +54,19 @@ function normalizeChunk(state: CtdpState, id: string, input: ChunkInput): Chunk 
   if (!name || !LEVELS.includes(input.level)) return null;
   const level = input.level;
   if (level === 1) {
+    const minMinutes = clampInt(input.minMinutes, 60, 1, MAX_MINUTES);
+    const rawMax = input.maxMinutes;
+    const maxMinutes =
+      typeof rawMax === "number" && Number.isFinite(rawMax) && rawMax > 0
+        ? clampInt(rawMax, minMinutes, minMinutes, MAX_MINUTES)
+        : null;
     return {
       id,
       name,
       level,
       categoryId: state.categories.some((c) => c.id === input.categoryId) ? input.categoryId : null,
-      minMinutes: clampInt(input.minMinutes, 60, 1, MAX_MINUTES),
+      minMinutes,
+      maxMinutes,
       freeAbandon: input.freeAbandon === true,
       children: [],
       minChildren: 0,
@@ -76,6 +83,7 @@ function normalizeChunk(state: CtdpState, id: string, input: ChunkInput): Chunk 
     level,
     categoryId: null,
     minMinutes: 0,
+    maxMinutes: null,
     freeAbandon: false,
     children,
     minChildren: clampInt(input.minChildren, children.length, 1, children.length),

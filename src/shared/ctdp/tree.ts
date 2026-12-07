@@ -16,14 +16,15 @@ export function snapshot(chunkId: string, chunks: Chunk[]): ChunkSnapshot | null
     level: chunk.level,
     categoryId: chunk.categoryId,
     minMinutes: chunk.minMinutes,
+    maxMinutes: chunk.maxMinutes ?? null,
     freeAbandon: chunk.freeAbandon,
     minChildren: chunk.minChildren,
     children,
   };
 }
 
-export function adhocUnit(name: string, minutes: number, categoryId: string | null): ChunkSnapshot {
-  return { chunkId: null, name, level: 1, categoryId, minMinutes: minutes, freeAbandon: false, minChildren: 0, children: [] };
+export function adhocUnit(name: string, minutes: number, categoryId: string | null, maxMinutes: number | null = null): ChunkSnapshot {
+  return { chunkId: null, name, level: 1, categoryId, minMinutes: minutes, maxMinutes, freeAbandon: false, minChildren: 0, children: [] };
 }
 
 export function virtualNode(spec: ChunkSnapshot, counters: Counter[], id: string, task: string, now: number): RunNode {

@@ -18,6 +18,8 @@ export class Notifier {
         return this.show("Reservation kept", `${name}: auxiliary #${event.number}`);
       case "minReached":
         return this.show("Minimum reached", `${name}: you may finish and keep this node whenever you are ready.`);
+      case "maxExceeded":
+        return this.show("Time limit exceeded", `${name}: unit passed its max time — judge it (break chain or allow forever).`);
       case "kept":
         return this.show("Node kept", `${name}: ${levelMark(event.level)}${event.number} · ${event.name}`);
       case "mainLost":

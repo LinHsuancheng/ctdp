@@ -19,6 +19,8 @@ export interface Chunk {
   categoryId: string | null;
   /** Unit only: minutes before the virtual node may be kept. */
   minMinutes: number;
+  /** Unit only: optional upper limit in minutes; exceeding requires break or precedent judgment. */
+  maxMinutes?: number | null;
   /** Unit only: abandoning costs nothing (the answer's 5-minute warm-up). */
   freeAbandon: boolean;
   /** Composite only: child chunk ids in order; every child has a lower level. */
@@ -35,6 +37,7 @@ export interface ChunkSnapshot {
   level: Level;
   categoryId: string | null;
   minMinutes: number;
+  maxMinutes?: number | null;
   freeAbandon: boolean;
   minChildren: number;
   children: ChunkSnapshot[];
@@ -103,6 +106,10 @@ export interface Seat {
   /** Composite in `main.open` this unit belongs to; null for a standalone unit. */
   parentId: string | null;
   minReached: boolean;
+  /** True once elapsed time has passed spec.maxMinutes. */
+  maxExceeded?: boolean;
+  /** Set when overtime was explicitly judged as allowed (下必为例), unlocking finishUnit. */
+  overtimeAllowed?: boolean;
 }
 
 export interface Reservation {
@@ -145,6 +152,7 @@ export interface ChunkInput {
   level: Level;
   categoryId: string | null;
   minMinutes: number;
+  maxMinutes?: number | null;
   freeAbandon: boolean;
   children: string[];
   minChildren: number;
@@ -162,7 +170,7 @@ export type Action =
   | { type: "reserve"; chainId: string }
   | { type: "cancelReservation" }
   | { type: "judgeReservation"; verdict: Verdict; situation: string }
-  | { type: "seat"; chainId: string; chunkId: string | null; task: string; minutes: number; categoryId: string | null }
+  | { type: "seat"; chainId: string; chunkId: string | null; task: string; minutes: number; maxMinutes?: number | null; categoryId: string | null }
   | { type: "finishUnit"; keep: boolean }
   | { type: "abandonUnit" }
   | { type: "violation"; behavior: string; verdict: Verdict }
@@ -184,6 +192,7 @@ export type DomainEvent =
   | { type: "auxBroken"; chainId: string; length: number }
   | { type: "seated"; chainId: string; number: number }
   | { type: "minReached"; chainId: string }
+  | { type: "maxExceeded"; chainId: string }
   | { type: "kept"; chainId: string; level: Level; number: number; name: string }
   | { type: "mainLost"; chainId: string; reason: string; length: number }
   | { type: "successionNeeded" }

@@ -6,6 +6,7 @@ export * from "./tree";
 export * from "./selectors";
 export * from "./context";
 export * from "./reducer";
+export { isOvertime } from "./mainTrack";
 export * from "./guards";
 export * from "./device";
 export * from "./log";

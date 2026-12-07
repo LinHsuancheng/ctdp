@@ -17,6 +17,8 @@ export interface ChunkDoc {
   level?: number;
   /** Unit only: minimum minutes. */
   minutes?: number;
+  /** Unit only: optional maximum minutes; exceeding requires break or precedent judgment. */
+  maxMinutes?: number | null;
   /** Unit only: a category name; created if new. */
   category?: string | null;
   /** Unit only. */
@@ -31,6 +33,7 @@ export interface PlannedChunk {
   name: string;
   level: Level;
   minutes: number;
+  maxMinutes: number | null;
   category: string | null;
   freeAbandon: boolean;
   children: string[];
@@ -105,9 +108,15 @@ export function planLibrary(state: CtdpState, text: string): LibraryPlan {
       if (children.length) return errors.push(`${name}: a level-1 unit cannot have children.`);
       const minutes = c.minutes === undefined ? 60 : c.minutes;
       if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) return errors.push(`${name}: “minutes” must be 1 to ${MAX_MINUTES}.`);
+      let maxMinutes: number | null = null;
+      if (c.maxMinutes !== undefined && c.maxMinutes !== null) {
+        if (typeof c.maxMinutes !== "number" || !Number.isInteger(c.maxMinutes) || c.maxMinutes < minutes || c.maxMinutes > MAX_MINUTES)
+          return errors.push(`${name}: “maxMinutes” must be ${minutes} to ${MAX_MINUTES}.`);
+        maxMinutes = c.maxMinutes;
+      }
       const category = typeof c.category === "string" && c.category.trim() ? c.category.trim() : null;
       if (category) addCategory(category);
-      plan.chunks.push({ name, level: lv, minutes, category, freeAbandon: c.freeAbandon === true, children: [], keepAfter: 0, update: levels.has(key(name)) });
+      plan.chunks.push({ name, level: lv, minutes, maxMinutes, category, freeAbandon: c.freeAbandon === true, children: [], keepAfter: 0, update: levels.has(key(name)) });
     } else {
       if (!children.length) return errors.push(`${name}: a level-${lv} chunk needs “children”.`);
       for (const child of children as string[]) {
@@ -118,7 +127,7 @@ export function planLibrary(state: CtdpState, text: string): LibraryPlan {
       const keepAfter = c.keepAfter === undefined ? children.length : c.keepAfter;
       if (typeof keepAfter !== "number" || !Number.isInteger(keepAfter) || keepAfter < 1 || keepAfter > children.length)
         return errors.push(`${name}: “keepAfter” must be 1 to ${children.length}.`);
-      plan.chunks.push({ name, level: lv, minutes: 0, category: null, freeAbandon: false, children: children as string[], keepAfter, update: levels.has(key(name)) });
+      plan.chunks.push({ name, level: lv, minutes: 0, maxMinutes: null, category: null, freeAbandon: false, children: children as string[], keepAfter, update: levels.has(key(name)) });
     }
     levels.set(key(name), lv);
   });
@@ -132,7 +141,7 @@ export function libraryDoc(state: CtdpState): LibraryDoc {
     categories: state.categories.map((c) => c.name),
     chunks: state.chunks.map((c) =>
       c.level === 1
-        ? { name: c.name, level: 1, minutes: c.minMinutes, category: state.categories.find((k) => k.id === c.categoryId)?.name ?? null, freeAbandon: c.freeAbandon }
+        ? { name: c.name, level: 1, minutes: c.minMinutes, ...(c.maxMinutes ? { maxMinutes: c.maxMinutes } : {}), category: state.categories.find((k) => k.id === c.categoryId)?.name ?? null, freeAbandon: c.freeAbandon }
         : { name: c.name, level: c.level, children: c.children.map(chunkName), keepAfter: c.minChildren },
     ),
   };
@@ -149,6 +158,7 @@ export async function applyLibrary(plan: LibraryPlan, dispatch: (a: Action) => u
       level: c.level,
       categoryId: c.category ? (state.categories.find((k) => key(k.name) === key(c.category!))?.id ?? null) : null,
       minMinutes: c.minutes || 60,
+      maxMinutes: c.maxMinutes,
       freeAbandon: c.freeAbandon,
       children: c.children.map((n) => byName(n)?.id).filter((id): id is string => Boolean(id)),
       minChildren: c.keepAfter || 1,

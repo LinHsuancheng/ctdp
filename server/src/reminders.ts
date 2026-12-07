@@ -34,6 +34,15 @@ export function remindersFor(state: CtdpState): Reminder[] {
       body: `${name}: you may finish and keep this node whenever you are ready.`,
     });
   }
+  if (seat && !seat.maxExceeded && typeof seat.node.spec.maxMinutes === "number" && seat.node.spec.maxMinutes > 0) {
+    const name = chainOf(state, seat.chainId)?.name ?? "Chain";
+    out.push({
+      key: `max-${seat.node.id}`,
+      at: seat.node.startedAt + seat.node.spec.maxMinutes * MINUTE,
+      title: "Time limit exceeded",
+      body: `${name}: unit passed its ${seat.node.spec.maxMinutes}-minute max — judge it (break chain or allow forever).`,
+    });
+  }
   return out;
 }
 

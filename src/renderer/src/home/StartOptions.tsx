@@ -7,6 +7,7 @@ export interface StartChoice {
   chainId: string;
   chunkId: string | null;
   minutes: number;
+  maxMinutes?: number | null;
   categoryId: string | null;
   task: string;
 }
@@ -58,7 +59,7 @@ export function StartOptions({ state, value, onChange }: { state: CtdpState; val
               {state.chunks.map((c) => (
                 <option key={c.id} value={c.id}>
                   {levelMark(c.level)} {c.name} · {LEVEL_NAMES[c.level]}
-                  {c.level === 1 ? ` · ${c.minMinutes} min` : ` · ${c.children.length} parts`}
+                  {c.level === 1 ? ` · ${c.minMinutes}${c.maxMinutes ? `–${c.maxMinutes}` : ""} min` : ` · ${c.children.length} parts`}
                 </option>
               ))}
             </select>
@@ -68,6 +69,17 @@ export function StartOptions({ state, value, onChange }: { state: CtdpState; val
               <label className="field">
                 <span>Minimum minutes</span>
                 <input type="number" min={1} max={600} value={value.minutes} onChange={(e) => set("minutes", Number(e.target.value))} />
+              </label>
+              <label className="field">
+                <span>Max minutes (optional)</span>
+                <input
+                  type="number"
+                  min={value.minutes}
+                  max={600}
+                  placeholder="No limit"
+                  value={value.maxMinutes ?? ""}
+                  onChange={(e) => set("maxMinutes", e.target.value === "" ? null : Number(e.target.value))}
+                />
               </label>
               <label className="field">
                 <span>Category</span>

@@ -147,3 +147,71 @@ describe("composite chunks", () => {
     expect(previewNextUnit(open)?.name).toBe("Focus hour");
   });
 });
+
+describe("maxMinutes overtime enforcement", () => {
+  const finish: Action = { type: "finishUnit", keep: true };
+  const seatBounded = (min = 25, max = 30): Action => ({
+    type: "seat",
+    chainId: DESK,
+    chunkId: null,
+    task: "bounded",
+    minutes: min,
+    maxMinutes: max,
+    categoryId: null,
+  });
+
+  it("allows normal finish within [minMinutes, maxMinutes]", () => {
+    const { state } = run([
+      [T0, seatBounded(25, 30)],
+      [T0 + 30 * MIN, finish],
+    ]);
+    expect(state.seat).toBeNull();
+    expect(units(state).current).toBe(1);
+  });
+
+  it("emits maxExceeded on tick and blocks silent finishUnit(keep=true) when overtime", () => {
+    const { state, types } = run([
+      [T0, seatBounded(25, 30)],
+      [T0 + 31 * MIN, { type: "tick" }],
+      [T0 + 31 * MIN, finish],
+    ]);
+    expect(types).toContain("maxExceeded");
+    expect(state.seat?.maxExceeded).toBe(true);
+    // Silent keep must be blocked; seat remains active and counter not bumped.
+    expect(state.seat).not.toBeNull();
+    expect(units(state).current).toBe(0);
+  });
+
+  it("breaks main track when overtime is judged as a violation", () => {
+    const { state, types } = run([
+      [T0, seatBounded(25, 30)],
+      [T0 + 31 * MIN, { type: "violation", behavior: "Overtime", verdict: "break" }],
+    ]);
+    expect(types).toContain("mainLost");
+    expect(state.seat).toBeNull();
+    expect(units(state).current).toBe(0);
+  });
+
+  it("unlocks finishUnit after overtime is explicitly allowed as a precedent (including existing precedent)", () => {
+    const first = run([
+      [T0, seatBounded(25, 30)],
+      [T0 + 35 * MIN, { type: "violation", behavior: "Finished a proof", verdict: "allow" }],
+      [T0 + 35 * MIN, finish],
+    ]);
+    expect(first.state.seat).toBeNull();
+    expect(units(first.state).current).toBe(1);
+    expect(desk(first.state).main.precedents.map((p) => p.behavior)).toContain("Finished a proof");
+
+    // Second overtime citing the already-allowed precedent must also unlock finishUnit.
+    const second = run(
+      [
+        [T0 + 60 * MIN, seatBounded(25, 30)],
+        [T0 + 95 * MIN, { type: "violation", behavior: "Finished a proof", verdict: "allow" }],
+        [T0 + 95 * MIN, finish],
+      ],
+      first.state,
+    );
+    expect(second.state.seat).toBeNull();
+    expect(units(second.state).current).toBe(2);
+  });
+});

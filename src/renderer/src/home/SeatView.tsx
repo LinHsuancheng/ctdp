@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, levelMark, pathTo, type Chain, type CtdpState } from "../../../shared/ctdp";
+import { formatClock, formatDuration, isOvertime, levelMark, pathTo, type Chain, type CtdpState } from "../../../shared/ctdp";
 import { HoldButton } from "../components/kit/HoldButton";
 import { Key } from "../components/Key";
 import { ProgressBar } from "../components/ProgressBar";
@@ -10,8 +10,11 @@ export function SeatView({ state, chain, now, onFinish, onLeave }: { state: Ctdp
   const seat = state.seat!;
   const { node } = seat;
   const minMs = node.spec.minMinutes * 60_000;
+  const maxMin = node.spec.maxMinutes ?? null;
+  const maxMs = maxMin ? maxMin * 60_000 : null;
   const elapsed = now - node.startedAt;
   const reached = elapsed >= minMs;
+  const overtime = (seat.maxExceeded || isOvertime(seat, now)) && !seat.overtimeAllowed;
   const abandon = () => void dispatch({ type: "abandonUnit" });
   useKeys({ f: reached && onFinish, b: node.spec.freeAbandon && abandon });
   const path = seat.parentId && chain.main.open ? pathTo(chain.main.open, seat.parentId) : [];
@@ -28,13 +31,19 @@ export function SeatView({ state, chain, now, onFinish, onLeave }: { state: Ctdp
       </div>
       <div className="seat-time">{formatDuration(elapsed)}</div>
       <ProgressBar value={minMs ? elapsed / minMs : 1} />
-      <p className="hint center">
-        {reached ? "Minimum reached. Finish whenever you are ready." : `${formatDuration(minMs - elapsed)} to the ${node.spec.minMinutes}-minute minimum`}
+      <p className={overtime ? "notice warn center" : "hint center"}>
+        {overtime && maxMs
+          ? `Over the ${maxMin}-minute limit by ${formatDuration(elapsed - maxMs)} — judge it to break or allow forever.`
+          : reached
+            ? maxMs
+              ? `Minimum reached · ${formatDuration(Math.max(0, maxMs - elapsed))} left before the ${maxMin}-minute limit.`
+              : "Minimum reached. Finish whenever you are ready."
+            : `${formatDuration(minMs - elapsed)} to the ${node.spec.minMinutes}-minute minimum${maxMin ? ` (max ${maxMin} min)` : ""}`}
       </p>
       <div className="seat-actions">
         {reached && (
           <button className="primary big" onClick={onFinish}>
-            Finish <Key k="F" />
+            {overtime ? "Judge overtime" : "Finish"} <Key k="F" />
           </button>
         )}
         {node.spec.freeAbandon ? (

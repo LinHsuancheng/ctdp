@@ -65,7 +65,15 @@ export function Home({ state, onMore }: { state: CtdpState; onMore: (tab?: strin
   const sitDown = async () => {
     setDim(null);
     const chunk = state.chunks.some((c) => c.id === choice.chunkId) ? choice.chunkId : null;
-    await dispatch({ type: "seat", chainId: chain.id, chunkId: chain.main.open ? null : chunk, task: choice.task, minutes: choice.minutes, categoryId: choice.categoryId });
+    await dispatch({
+      type: "seat",
+      chainId: chain.id,
+      chunkId: chain.main.open ? null : chunk,
+      task: choice.task,
+      minutes: choice.minutes,
+      maxMinutes: choice.maxMinutes ?? null,
+      categoryId: choice.categoryId,
+    });
     if (!chain.main.open) await window.ctdp.updateSettings({ lastStart: { chunkId: chunk, minutes: choice.minutes, categoryId: choice.categoryId } });
     setChoice((c) => ({ ...c, task: "" }));
   };
@@ -120,7 +128,7 @@ export function Home({ state, onMore }: { state: CtdpState; onMore: (tab?: strin
           onCancel={() => setDim(null)}
         />
       )}
-      {signing && state.seat && <SignDialog chain={chain} seat={state.seat} onSigned={signed} onClose={() => setSigning(false)} />}
+      {signing && state.seat && <SignDialog chain={chain} seat={state.seat} now={now} onSigned={signed} onClose={() => setSigning(false)} />}
       {leaving && state.seat && (
         <ConfirmDialog
           title="Break the chain?"

@@ -20,7 +20,14 @@ export function isAction(v: unknown): v is Action {
     case "judgeReservation":
       return verdict(v.verdict) && str(v.situation);
     case "seat":
-      return str(v.chainId) && optStr(v.chunkId) && str(v.task) && typeof v.minutes === "number" && optStr(v.categoryId);
+      return (
+        str(v.chainId) &&
+        optStr(v.chunkId) &&
+        str(v.task) &&
+        typeof v.minutes === "number" &&
+        (v.maxMinutes === undefined || v.maxMinutes === null || typeof v.maxMinutes === "number") &&
+        optStr(v.categoryId)
+      );
     case "finishUnit":
       return typeof v.keep === "boolean";
     case "violation":

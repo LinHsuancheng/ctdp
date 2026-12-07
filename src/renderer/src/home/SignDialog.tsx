@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { findPrecedent, type Chain, type Seat } from "../../../shared/ctdp";
+import { findPrecedent, formatDuration, isOvertime, type Chain, type Seat } from "../../../shared/ctdp";
 import { ConfirmDialog } from "../components/kit/ConfirmDialog";
 import { HoldButton } from "../components/kit/HoldButton";
 import { Key } from "../components/Key";
@@ -13,6 +13,7 @@ export const SELF_REPORTED = "Self-reported violation";
 interface Props {
   chain: Chain;
   seat: Seat;
+  now: number;
   onSigned: (number: number) => void;
   onClose: () => void;
 }
@@ -22,8 +23,11 @@ interface Props {
  * beyond what this chain already allows. Anything new to allow is recorded
  * as a precedent first; a violation breaks the chain with no reason asked.
  */
-export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
-  const [mode, setMode] = useState<"ask" | "allow">("ask");
+export function SignDialog({ chain, seat, now, onSigned, onClose }: Props) {
+  const maxMin = seat.node.spec.maxMinutes ?? null;
+  const needsOvertimeJudgment = (seat.maxExceeded || isOvertime(seat, now)) && !seat.overtimeAllowed;
+  const overtimeMs = maxMin ? Math.max(0, now - seat.node.startedAt - maxMin * 60_000) : 0;
+  const [mode, setMode] = useState<"ask" | "allow">(() => (needsOvertimeJudgment ? "allow" : "ask"));
   const [text, setText] = useState("");
   const [breaking, setBreaking] = useState(false);
   const { precedents } = chain.main;
@@ -35,10 +39,10 @@ export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
     onSigned(number);
   };
   const allowAndSign = async () => {
-    if (!exact) await dispatch({ type: "violation", behavior: text, verdict: "allow" });
+    if (!exact || needsOvertimeJudgment) await dispatch({ type: "violation", behavior: text, verdict: "allow" });
     await sign();
   };
-  const asking = mode === "ask" && !breaking;
+  const asking = mode === "ask" && !breaking && !needsOvertimeJudgment;
   useKeys({ s: asking && (() => void sign()), a: asking && (() => setMode("allow")) }, { inDialog: true });
 
   if (breaking) {
@@ -55,7 +59,12 @@ export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
   }
 
   return (
-    <Modal title={`#${number} done — sign it`} onClose={onClose}>
+    <Modal title={needsOvertimeJudgment ? `#${number} over time limit — judge it` : `#${number} done — sign it`} onClose={onClose}>
+      {needsOvertimeJudgment && maxMin && (
+        <p className="notice warn">
+          Exceeded the {maxMin}-minute maximum by {formatDuration(overtimeMs)}. You cannot sign silently — break the chain, or allow this situation forever.
+        </p>
+      )}
       <div className="sign-allowed">
         <span className="sign-label">Allowed on this chain so far</span>
         {precedents.length ? (
@@ -69,7 +78,7 @@ export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
         )}
       </div>
 
-      {mode === "ask" ? (
+      {mode === "ask" && !needsOvertimeJudgment ? (
         <>
           <p className="sign-question">Did anything else happen?</p>
           <div className="sign-actions">
@@ -84,13 +93,17 @@ export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
       ) : (
         <>
           <label className="field">
-            <span>What happened? From now on it is allowed on this chain, forever.</span>
-            <textarea autoFocus rows={2} maxLength={120} value={text} placeholder="e.g. answered the door" onChange={(e) => setText(e.target.value)}
+            <span>
+              {needsOvertimeJudgment
+                ? "Why did it go over the max time? Allowing it permits this situation on this chain forever."
+                : "What happened? From now on it is allowed on this chain, forever."}
+            </span>
+            <textarea autoFocus rows={2} maxLength={120} value={text} placeholder={needsOvertimeJudgment ? "e.g. finished a proof that ran long" : "e.g. answered the door"} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   if (text.trim()) void allowAndSign();
-                } else if (e.key === "Escape") {
+                } else if (e.key === "Escape" && !needsOvertimeJudgment) {
                   // Back to the question, not out of the dialog.
                   e.stopPropagation();
                   setMode("ask");
@@ -101,11 +114,13 @@ export function SignDialog({ chain, seat, onSigned, onClose }: Props) {
           {exact && <p className="notice ok">Already allowed by “{exact.behavior}”.</p>}
           <div className="sign-actions">
             <button className="primary" disabled={!text.trim()} onClick={() => void allowAndSign()}>
-              {exact ? "Sign" : "Allow forever and sign"} <Key k="Enter" />
+              {exact ? "Sign under this precedent" : "Allow forever and sign"} <Key k="Enter" />
             </button>
-            <button className="ghost" onClick={() => setMode("ask")}>
-              Back <Key k="Esc" />
-            </button>
+            {!needsOvertimeJudgment && (
+              <button className="ghost" onClick={() => setMode("ask")}>
+                Back <Key k="Esc" />
+              </button>
+            )}
           </div>
         </>
       )}

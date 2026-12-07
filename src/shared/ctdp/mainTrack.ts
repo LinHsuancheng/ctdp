@@ -23,11 +23,17 @@ export function loseMain(state: CtdpState, chainId: string, reason: string, ctx:
   return { state: pushHistory(next, { kind: "mainLost", chainId, reason, lengths }, ctx), events };
 }
 
+export function isOvertime(seat: { node: RunNode }, now: number): boolean {
+  const max = seat.node.spec.maxMinutes;
+  return typeof max === "number" && max > 0 && now - seat.node.startedAt > max * MINUTE;
+}
+
 interface SeatRequest {
   chainId: string;
   chunkId: string | null;
   task: string;
   minutes: number;
+  maxMinutes?: number | null;
   categoryId: string | null;
 }
 
@@ -61,13 +67,17 @@ export function seat(state: CtdpState, req: SeatRequest, ctx: Context): Result {
     }
   } else {
     const minutes = clampInt(req.minutes, 60, 1, MAX_MINUTES);
+    const maxMinutes =
+      typeof req.maxMinutes === "number" && Number.isFinite(req.maxMinutes) && req.maxMinutes > 0
+        ? clampInt(req.maxMinutes, minutes, minutes, MAX_MINUTES)
+        : null;
     const category = state.categories.find((c) => c.id === req.categoryId);
-    spec = adhocUnit(task || "Focus", minutes, category?.id ?? null);
+    spec = adhocUnit(task || "Focus", minutes, category?.id ?? null, maxMinutes);
   }
 
   const node = virtualNode(spec, counters, ctx.id(), task || spec.name, ctx.now);
   let next = updateChain(state, chain.id, (c) => ({ ...c, main: { ...c.main, open } }));
-  next = { ...next, seat: { chainId: chain.id, node, parentId, minReached: false } };
+  next = { ...next, seat: { chainId: chain.id, node, parentId, minReached: false, maxExceeded: false, overtimeAllowed: false } };
   const events: DomainEvent[] = [];
 
   // Sitting down in time fulfils this chain's reservation.
@@ -116,6 +126,8 @@ export function finishUnit(state: CtdpState, keep: boolean, ctx: Context): Resul
   const { seat } = state;
   if (!seat || ctx.now - seat.node.startedAt < seat.node.spec.minMinutes * MINUTE) return unchanged(state);
   if (!keep) return loseMain(state, seat.chainId, "Chose not to keep the unit", ctx);
+  // Overtime cannot be kept silently: must be judged via violation (break or allow precedent) first.
+  if ((seat.maxExceeded || isOvertime(seat, ctx.now)) && !seat.overtimeAllowed) return unchanged(state);
 
   const { state: kept, kept: node, event } = keepNode(state, seat.chainId, seat.node, ctx);
   let next: CtdpState = { ...kept, seat: null };
@@ -146,8 +158,13 @@ export function violation(state: CtdpState, behavior: string, verdict: Verdict, 
   const chain = chainOf(state, seat?.chainId);
   if (!seat || !chain || !text) return unchanged(state);
   if (verdict === "break") return loseMain(state, chain.id, `Violation: ${text}`, ctx);
-  if (findPrecedent(chain.main.precedents, text)) return unchanged(state);
-  let next = updateChain(state, chain.id, (c) => ({
+  const overtime = seat.maxExceeded || isOvertime(seat, ctx.now);
+  const withAllowed = (s: CtdpState): CtdpState =>
+    overtime && s.seat ? { ...s, seat: { ...s.seat, maxExceeded: true, overtimeAllowed: true } } : s;
+  if (findPrecedent(chain.main.precedents, text)) {
+    return overtime && !seat.overtimeAllowed ? { state: withAllowed(state), events: [] } : unchanged(state);
+  }
+  let next = updateChain(withAllowed(state), chain.id, (c) => ({
     ...c,
     main: { ...c.main, precedents: addPrecedent(c.main.precedents, text, ctx) },
   }));

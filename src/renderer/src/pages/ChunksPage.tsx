@@ -3,12 +3,13 @@ import { applyLibrary, EXAMPLE_LIBRARY, LEVEL_NAMES, LEVELS, levelMark, libraryD
 import { JsonBox } from "../components/JsonBox";
 import { dispatch } from "../hooks/useCtdp";
 
-const blank: ChunkInput = { name: "", level: 1, categoryId: null, minMinutes: 60, freeAbandon: false, children: [], minChildren: 1 };
+const blank: ChunkInput = { name: "", level: 1, categoryId: null, minMinutes: 60, maxMinutes: null, freeAbandon: false, children: [], minChildren: 1 };
 
 function describe(c: Chunk, state: CtdpState): string {
   if (c.level === 1) {
     const cat = state.categories.find((k) => k.id === c.categoryId)?.name ?? "No category";
-    return `${cat} · min ${c.minMinutes} min${c.freeAbandon ? " · free abandon" : ""}`;
+    const maxPart = c.maxMinutes ? ` · max ${c.maxMinutes} min` : "";
+    return `${cat} · min ${c.minMinutes} min${maxPart}${c.freeAbandon ? " · free abandon" : ""}`;
   }
   const names = c.children.map((id) => state.chunks.find((k) => k.id === id)?.name ?? "?");
   return `${names.join(" → ")} · keep after ${c.minChildren}/${c.children.length}`;
@@ -75,6 +76,17 @@ function ChunkForm({ state, initial, onSave, onCancel }: { state: CtdpState; ini
           <label className="field">
             <span>Minimum minutes</span>
             <input type="number" min={1} max={600} value={input.minMinutes} onChange={(e) => set("minMinutes", Number(e.target.value))} />
+          </label>
+          <label className="field">
+            <span>Max minutes (optional)</span>
+            <input
+              type="number"
+              min={input.minMinutes}
+              max={600}
+              placeholder="No limit"
+              value={input.maxMinutes ?? ""}
+              onChange={(e) => set("maxMinutes", e.target.value === "" ? null : Number(e.target.value))}
+            />
           </label>
           <label className="check">
             <input type="checkbox" checked={input.freeAbandon} onChange={(e) => set("freeAbandon", e.target.checked)} />

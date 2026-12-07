@@ -10,7 +10,7 @@ import {
   saveChunk,
   setPrimary,
 } from "./library";
-import { abandonUnit, finishUnit, seat, settleChunk, violation } from "./mainTrack";
+import { abandonUnit, finishUnit, isOvertime, seat, settleChunk, violation } from "./mainTrack";
 import { MINUTE } from "./time";
 import type { Action, CtdpState, DomainEvent } from "./types";
 
@@ -64,10 +64,15 @@ function tick(state: CtdpState, ctx: Context): Result {
     next = { ...next, reservation: { ...r, expired: true } };
     events.push({ type: "reservationExpired", chainId: r.chainId });
   }
-  const seat = state.seat;
+  const seat = next.seat;
   if (seat && !seat.minReached && ctx.now - seat.node.startedAt >= seat.node.spec.minMinutes * MINUTE) {
     next = { ...next, seat: { ...seat, minReached: true } };
     events.push({ type: "minReached", chainId: seat.chainId });
+  }
+  const seatAfterMin = next.seat;
+  if (seatAfterMin && !seatAfterMin.maxExceeded && isOvertime(seatAfterMin, ctx.now)) {
+    next = { ...next, seat: { ...seatAfterMin, maxExceeded: true } };
+    events.push({ type: "maxExceeded", chainId: seatAfterMin.chainId });
   }
   return { state: next, events };
 }
